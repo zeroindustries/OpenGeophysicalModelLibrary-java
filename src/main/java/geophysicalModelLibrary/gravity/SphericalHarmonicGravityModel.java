@@ -7,6 +7,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
+import geophysicalModelLibrary.geoid.GeoidModel;
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinates;
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinatesConverter;
 import geophysicalModelLibrary.referenceSystems.GeodeticReferenceSystem;
 import geophysicalModelLibrary.referenceSystems.Grs80;
 import numericalLibrary.functions.SphericalHarmonicsEvaluator;
@@ -40,7 +43,9 @@ import numericalLibrary.types.Vector3;
  * The position and the returned gravity vector are expressed in the Earth-fixed Cartesian frame in which the coefficients are defined.
  */
 public abstract class SphericalHarmonicGravityModel
-	implements CelestialBodyGravityModel
+	implements
+		GravityModel,
+		GeoidModel
 {
 	////////////////////////////////////////////////////////////////
 	/// PRIVATE VARIABLES
@@ -101,6 +106,12 @@ public abstract class SphericalHarmonicGravityModel
 	 * Defaults to {@link Grs80}; change it with {@link #setReferenceSystem(GeodeticReferenceSystem)}.
 	 */
 	private GeodeticReferenceSystem referenceSystem;
+
+	/**
+	 * Converter for the ellipsoid of {@link #referenceSystem}, used by {@link #undulationAt(double, double)}.
+	 * It is replaced together with the reference system.
+	 */
+	private GeodeticCoordinatesConverter coordinatesConverter;
 	
 	/**
 	 * Fully normalized even zonal coefficients of {@link #referenceSystem}'s normal field, indexed by degree and sized to
@@ -171,7 +182,7 @@ public abstract class SphericalHarmonicGravityModel
 	 *
 	 * @return	model name read from the {@code .gfc} header.
 	 */
-	public String modelName()
+	public String getModelName()
 	{
 		return this.modelName;
 	}
@@ -346,7 +357,7 @@ public abstract class SphericalHarmonicGravityModel
 	 * The height anomaly is the separation between the Earth's surface and the telluroid; it is what relates the
 	 * ellipsoidal height  h  to the <i>normal</i> height  H* :  h = H* + zeta . Because  T  is taken at the evaluation
 	 * point, evaluate this at your actual position to relate that position's  h  to its normal height. See
-	 * {@link #getGeoidUndulation()} for the (closely related) geoid undulation.
+	 * {@link #undulationAt(double, double)} for the (closely related) geoid undulation.
 	 *
 	 * @return	height anomaly  zeta  in [m].
 	 */
@@ -382,19 +393,26 @@ public abstract class SphericalHarmonicGravityModel
 	/**
 	 * {@inheritDoc}
 	 * <p>
+	 * It sets the position, with {@link #setPosition(Vector3)}, to the point of the ellipsoid of {@link #getReferenceSystem()}
+	 * at the given latitude and longitude ( h = 0 ), and returns the height anomaly there ({@link #getHeightAnomaly()}).
+	 * So it replaces the position set before, and every quantity evaluated at it, such as the gravity vector.
+	 * An instance that serves both as a {@link GravityModel} and as a {@link GeoidModel}
+	 * must have its position set again before the gravity is read.
+	 * <p>
 	 * <b>Approximation.</b> From the spherical harmonic coefficients alone one can compute the disturbing potential, and
-	 * hence the height anomaly {@code zeta} (see {@link #getHeightAnomaly()}), but not the rigorous geoid undulation: the
+	 * hence the height anomaly {@code zeta}, but not the rigorous geoid undulation  N : the
 	 * geoid lies inside the topographic masses on land, so  N = zeta + ( N - zeta )  with a correction term
 	 * {@code N - zeta ~= ( Bouguer anomaly / gamma ) * H} that requires the terrain height and density, which this model
 	 * does not have. This method therefore returns {@code zeta}, which equals  N  exactly over the oceans and differs
 	 * from it on land by typically decimeters (up to a few meters in high mountains). For a rigorous land geoid use a
-	 * published geoid grid (for example NGA's EGM2008 geoid). To obtain a location's undulation rather than the value at
-	 * your altitude, set the position on the ellipsoid surface ( h = 0 ) before calling this.
-	 *
-	 * @return	geoid undulation  N  in [m] (approximated by the height anomaly; exact over the oceans).
+	 * published geoid grid (for example NGA's EGM2008 geoid, through {@link geophysicalModelLibrary.geoid.GriddedGeoidModel}).
 	 */
-	public double getGeoidUndulation()
+	public double undulationAt( double latitudeRadians , double longitudeRadians )
 	{
+		GeodeticCoordinates surfaceCoordinates = new GeodeticCoordinates();
+		surfaceCoordinates.setLatitude( latitudeRadians );
+		surfaceCoordinates.setLongitude( longitudeRadians );
+		this.setPosition( this.coordinatesConverter.toCartesian( surfaceCoordinates ) );
 		return this.getHeightAnomaly();
 	}
 
@@ -404,7 +422,7 @@ public abstract class SphericalHarmonicGravityModel
 	 *
 	 * @return	geodetic reference system in use.
 	 */
-	public GeodeticReferenceSystem referenceSystem()
+	public GeodeticReferenceSystem getReferenceSystem()
 	{
 		return this.referenceSystem;
 	}
@@ -419,6 +437,7 @@ public abstract class SphericalHarmonicGravityModel
 	public final void setReferenceSystem( GeodeticReferenceSystem referenceSystem )
 	{
 		this.referenceSystem = referenceSystem;
+		this.coordinatesConverter = new GeodeticCoordinatesConverter( referenceSystem );
 		for( int n=0; n<this.referenceEvenZonal.length; n++ ) {
 			this.referenceEvenZonal[n] = referenceSystem.normalizedEvenZonalCoefficient( n );
 		}

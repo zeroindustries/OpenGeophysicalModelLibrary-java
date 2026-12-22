@@ -3,6 +3,9 @@ package geophysicalModelLibrary.gravity;
 
 import java.util.concurrent.locks.LockSupport;
 
+import geophysicalModelLibrary.geoid.GeoidModel;
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinates;
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinatesConverter;
 import geophysicalModelLibrary.referenceSystems.GeodeticReferenceSystem;
 import numericalLibrary.types.Vector3;
 
@@ -47,16 +50,15 @@ import numericalLibrary.types.Vector3;
  * The point most recently set is always the one that ends up evaluated.
  * <p>
  * Every quantity is read on each evaluation.
- * {@link SphericalHarmonicGravityModel#getHeightAnomaly()} and
- * {@link SphericalHarmonicGravityModel#getGeoidUndulation()} are derived from evaluator state that the <i>next</i>
- * {@link SphericalHarmonicGravityModel#setPosition(Vector3)} overwrites, so they cannot be deferred.
+ * {@link SphericalHarmonicGravityModel#getHeightAnomaly()} is derived from evaluator state that the <i>next</i>
+ * {@link SphericalHarmonicGravityModel#setPosition(Vector3)} overwrites, so it cannot be deferred.
  * One evaluation therefore costs more than a bare {@code setPosition}.
  * At the rate evaluations happen here, that does not matter.
  * <p>
  * The decorated model is driven only from here.
  * It must not be used anywhere else once it has been handed over.
  * In particular, its {@link SphericalHarmonicGravityModel#setReferenceSystem(GeodeticReferenceSystem)} must be settled
- * beforehand: changing it afterwards would invalidate the stored height anomaly and geoid undulation.
+ * beforehand: changing it afterwards would invalidate the stored height anomaly.
  * <p>
  * The evaluating thread is under the caller's control.
  * {@link #start()} creates it, and {@link #stop()} ends it and waits for it to finish.
@@ -64,9 +66,22 @@ import numericalLibrary.types.Vector3;
  * A stopped model can be started again.
  * <p>
  * This decorator may be used from several threads at once.
+ * <p>
+ * <b>An {@link AsynchronousSphericalHarmonicGravityModel} instance should not be used as a {@link GravityModel}
+ * and a {@link GeoidModel} at the same time.</b>
+ * Use one instance for each role, each decorating its own model.
+ * The reason is that one instance follows one position.
+ * As a {@link GravityModel} it follows the vehicle,
+ * while as a {@link GeoidModel}, {@link #undulationAt(double, double)} moves it to the point of the ellipsoid ( h = 0 ) below.
+ * Used in both roles, its position goes back and forth between the two points,
+ * which are apart by the ellipsoidal height of the vehicle (terrain elevation, height above ground and undulation).
+ * Whenever that exceeds the minimum distance between evaluations,
+ * every call starts an evaluation, the thread never rests, and each answer may belong to the other position.
  */
 public final class AsynchronousSphericalHarmonicGravityModel
-	implements CelestialBodyGravityModel
+	implements
+		GravityModel,
+		GeoidModel
 {
 	////////////////////////////////////////////////////////////////
 	/// PRIVATE CONSTANTS
@@ -167,6 +182,12 @@ public final class AsynchronousSphericalHarmonicGravityModel
 	 */
 	private volatile Vector3 requestedPosition;
 
+	/**
+	 * Converter for the ellipsoid of the decorated model's reference system, used by {@link #undulationAt(double, double)}.
+	 * The reference system is settled before the model is handed over, so the converter never changes.
+	 */
+	private final GeodeticCoordinatesConverter coordinatesConverter;
+
 
 
 	////////////////////////////////////////////////////////////////
@@ -183,6 +204,7 @@ public final class AsynchronousSphericalHarmonicGravityModel
 	public AsynchronousSphericalHarmonicGravityModel( SphericalHarmonicGravityModel model )
 	{
 		this.model = model;
+		this.coordinatesConverter = new GeodeticCoordinatesConverter( model.getReferenceSystem() );
 		// The maximum first: each setter checks its distance against the other one.
 		this.setMaximumDistanceBetweenEvaluations( DEFAULT_MAXIMUM_DISTANCE_BETWEEN_EVALUATIONS );
 		this.setMinimumDistanceBetweenEvaluations( DEFAULT_MINIMUM_DISTANCE_BETWEEN_EVALUATIONS );
@@ -295,10 +317,22 @@ public final class AsynchronousSphericalHarmonicGravityModel
 
 	/**
 	 * {@inheritDoc}
+	 * <p>
+	 * It sets the position, with {@link #setPosition(Vector3)}, to the point of the ellipsoid of {@link #getReferenceSystem()}
+	 * at the given latitude and longitude ( h = 0 ), and returns {@link #getHeightAnomaly()}:
+	 * the approximation of the undulation described in {@link SphericalHarmonicGravityModel#undulationAt(double, double)}.
+	 * Like every getter, it answers from the last evaluation that finished,
+	 * which may belong to a point up to the minimum distance between evaluations away from the queried one.
+	 * The undulation varies slowly, so over that distance it typically changes by millimeters to centimeters.
+	 * See the class documentation for why this instance should not also serve as a {@link GravityModel}.
 	 */
-	public double getGeoidUndulation()
+	public double undulationAt( double latitudeRadians , double longitudeRadians )
 	{
-		return this.lastEvaluation().geoidUndulation;
+		GeodeticCoordinates surfaceCoordinates = new GeodeticCoordinates();
+		surfaceCoordinates.setLatitude( latitudeRadians );
+		surfaceCoordinates.setLongitude( longitudeRadians );
+		this.setPosition( this.coordinatesConverter.toCartesian( surfaceCoordinates ) );
+		return this.getHeightAnomaly();
 	}
 
 
@@ -425,9 +459,9 @@ public final class AsynchronousSphericalHarmonicGravityModel
 	 *
 	 * @return	model name.
 	 */
-	public String modelName()
+	public String getModelName()
 	{
-		return this.model.modelName();
+		return this.model.getModelName();
 	}
 
 
@@ -451,9 +485,9 @@ public final class AsynchronousSphericalHarmonicGravityModel
 	 *
 	 * @return	geodetic reference system in use.
 	 */
-	public GeodeticReferenceSystem referenceSystem()
+	public GeodeticReferenceSystem getReferenceSystem()
 	{
-		return this.model.referenceSystem();
+		return this.model.getReferenceSystem();
 	}
 
 
@@ -629,8 +663,8 @@ public final class AsynchronousSphericalHarmonicGravityModel
 	 * Drives the decorated model to a point and collects everything it has to say about it.
 	 * <p>
 	 * Every quantity is read here, while the model still stands at this point.
-	 * The height anomaly and the geoid undulation come from evaluator state that the next
-	 * {@link SphericalHarmonicGravityModel#setPosition(Vector3)} overwrites, so reading them later is not an option.
+	 * The height anomaly comes from evaluator state that the next
+	 * {@link SphericalHarmonicGravityModel#setPosition(Vector3)} overwrites, so reading it later is not an option.
 	 * The gravity vector is copied because the decorated model hands out the same instance every time, and overwrites it.
 	 *
 	 * @param position	point to evaluate at, already owned by this class. [m]
@@ -640,8 +674,7 @@ public final class AsynchronousSphericalHarmonicGravityModel
 	{
 		this.model.setPosition( position );
 		return new Evaluation( position , this.model.getGravityVector().copy() ,
-				this.model.getGravitationalPotential() , this.model.getHeightAnomaly() ,
-				this.model.getGeoidUndulation() );
+				this.model.getGravitationalPotential() , this.model.getHeightAnomaly() );
 	}
 
 
@@ -678,11 +711,6 @@ public final class AsynchronousSphericalHarmonicGravityModel
 		 */
 		private final double heightAnomaly;
 
-		/**
-		 * Geoid undulation at {@link #position}. [m]
-		 */
-		private final double geoidUndulation;
-
 
 		/**
 		 * Constructs an {@link Evaluation}.
@@ -691,16 +719,13 @@ public final class AsynchronousSphericalHarmonicGravityModel
 		 * @param gravityVector		gravity vector at the point. [m/s^2]
 		 * @param potential			gravitational potential at the point. [m^2/s^2]
 		 * @param heightAnomaly		height anomaly at the point. [m]
-		 * @param geoidUndulation	geoid undulation at the point. [m]
 		 */
-		private Evaluation( Vector3 position , Vector3 gravityVector , double potential , double heightAnomaly ,
-				double geoidUndulation )
+		private Evaluation( Vector3 position , Vector3 gravityVector , double potential , double heightAnomaly )
 		{
 			this.position = position;
 			this.gravityVector = gravityVector;
 			this.potential = potential;
 			this.heightAnomaly = heightAnomaly;
-			this.geoidUndulation = geoidUndulation;
 		}
 	}
 
