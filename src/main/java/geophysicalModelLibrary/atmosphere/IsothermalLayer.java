@@ -30,6 +30,7 @@ class IsothermalLayer
 	/**
 	 * Constructs an {@link IsothermalLayer}. Its lapse rate is zero by definition.
 	 *
+	 * @param modelName					name of the layer, such as "ISA_troposphere".
 	 * @param baseGeopotentialAltitude	geopotential altitude of the bottom of the layer. [m]
 	 * @param topGeopotentialAltitude	geopotential altitude of the top of the layer. [m]
 	 * @param baseTemperature			(constant) temperature of the layer. [K]
@@ -37,6 +38,7 @@ class IsothermalLayer
 	 * @param constants					physical constants of the atmosphere.
 	 */
 	IsothermalLayer(
+		String modelName ,
 		double baseGeopotentialAltitude ,
 		double topGeopotentialAltitude ,
 		double baseTemperature ,
@@ -44,6 +46,7 @@ class IsothermalLayer
 		AtmosphericConstants constants
 	) {
 		super(
+			modelName ,
 			baseGeopotentialAltitude ,
 			topGeopotentialAltitude ,
 			baseTemperature ,

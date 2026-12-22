@@ -60,6 +60,11 @@ abstract class AtmosphericLayer
 	 */
 	protected final AtmosphericConstants constants;
 
+	/**
+	 * Name of the layer, as returned by {@link #getModelName()}.
+	 */
+	private final String modelName;
+
 
 
 	////////////////////////////////////////////////////////////////
@@ -101,6 +106,7 @@ abstract class AtmosphericLayer
 	/**
 	 * Constructs an {@link AtmosphericLayer}.
 	 *
+	 * @param modelName					name of the layer, such as "ISA_troposphere".
 	 * @param baseGeopotentialAltitude	geopotential altitude of the bottom of the layer. [m]
 	 * @param topGeopotentialAltitude	geopotential altitude of the top of the layer. [m]
 	 * @param baseTemperature			temperature at the base of the layer. [K]
@@ -109,6 +115,7 @@ abstract class AtmosphericLayer
 	 * @param constants					physical constants of the atmosphere.
 	 */
 	protected AtmosphericLayer(
+		String modelName ,
 		double baseGeopotentialAltitude ,
 		double topGeopotentialAltitude ,
 		double baseTemperature ,
@@ -122,6 +129,7 @@ abstract class AtmosphericLayer
 		this.basePressure = basePressure;
 		this.lapseRate = lapseRate;
 		this.constants = constants;
+		this.modelName = modelName;
 	}
 
 
@@ -143,6 +151,15 @@ abstract class AtmosphericLayer
 	////////////////////////////////////////////////////////////////
 	/// PUBLIC METHODS
 	////////////////////////////////////////////////////////////////
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public String getModelName()
+	{
+		return this.modelName;
+	}
+
 
 	/**
 	 * {@inheritDoc}

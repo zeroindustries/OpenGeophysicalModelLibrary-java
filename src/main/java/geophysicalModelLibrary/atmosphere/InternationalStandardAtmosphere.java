@@ -53,6 +53,12 @@ public class InternationalStandardAtmosphere
 	////////////////////////////////////////////////////////////////
 
 	/**
+	 * Name of the model, as returned by {@link #getModelName()}: "ISA", for International Standard Atmosphere.
+	 * Each layer is named after it, for example "ISA_troposphere".
+	 */
+	private static final String MODEL_NAME = "ISA";
+
+	/**
 	 * Physical constants shared by all the standard layers.
 	 */
 	private static final AtmosphericConstants CONSTANTS =
@@ -125,6 +131,7 @@ public class InternationalStandardAtmosphere
 	public static AtmosphericModel troposphere()
 	{
 		return new GradientLayer(
+			MODEL_NAME + "_troposphere" ,
 			0.0 ,
 			11000.0 ,
 			288.15 ,
@@ -142,6 +149,7 @@ public class InternationalStandardAtmosphere
 	public static AtmosphericModel tropopause()
 	{
 		return new IsothermalLayer(
+			MODEL_NAME + "_tropopause" ,
 			11000.0 ,
 			20000.0 ,
 			216.65 ,
@@ -158,6 +166,7 @@ public class InternationalStandardAtmosphere
 	public static AtmosphericModel lowerStratosphere()
 	{
 		return new GradientLayer(
+			MODEL_NAME + "_stratosphere_lower" ,
 			20000.0 ,
 			32000.0 ,
 			216.65 ,
@@ -175,6 +184,7 @@ public class InternationalStandardAtmosphere
 	public static AtmosphericModel upperStratosphere()
 	{
 		return new GradientLayer(
+			MODEL_NAME + "_stratosphere_upper" ,
 			32000.0 ,
 			47000.0 ,
 			228.65 ,
@@ -192,6 +202,7 @@ public class InternationalStandardAtmosphere
 	public static AtmosphericModel stratopause()
 	{
 		return new IsothermalLayer(
+			MODEL_NAME + "_stratopause" ,
 			47000.0 ,
 			51000.0 ,
 			270.65 ,
@@ -208,6 +219,7 @@ public class InternationalStandardAtmosphere
 	public static AtmosphericModel lowerMesosphere()
 	{
 		return new GradientLayer(
+			MODEL_NAME + "_mesosphere_lower" ,
 			51000.0 ,
 			71000.0 ,
 			270.65 ,
@@ -225,6 +237,7 @@ public class InternationalStandardAtmosphere
 	public static AtmosphericModel upperMesosphere()
 	{
 		return new GradientLayer(
+			MODEL_NAME + "_mesosphere_upper" ,
 			71000.0 ,
 			84852.0 ,
 			214.65 ,
@@ -238,6 +251,15 @@ public class InternationalStandardAtmosphere
 	////////////////////////////////////////////////////////////////
 	/// PUBLIC METHODS
 	////////////////////////////////////////////////////////////////
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public String getModelName()
+	{
+		return MODEL_NAME;
+	}
+
 
 	/**
 	 * {@inheritDoc}

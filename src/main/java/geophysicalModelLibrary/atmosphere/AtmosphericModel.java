@@ -1,6 +1,9 @@
 package geophysicalModelLibrary.atmosphere;
 
 
+import geophysicalModelLibrary.GeophysicalModel;
+
+
 
 /**
  * A model of a planetary atmosphere as a function of altitude above mean sea level (AMSL).
@@ -13,6 +16,7 @@ package geophysicalModelLibrary.atmosphere;
  * Implementations need not be thread-safe.
  */
 public interface AtmosphericModel
+	extends GeophysicalModel
 {
 	/**
 	 * Sets the geometric altitude above mean sea level at which the atmosphere is evaluated.

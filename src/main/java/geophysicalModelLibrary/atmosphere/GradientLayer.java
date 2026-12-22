@@ -31,6 +31,7 @@ class GradientLayer
 	/**
 	 * Constructs a {@link GradientLayer}.
 	 *
+	 * @param modelName					name of the layer, such as "ISA_troposphere".
 	 * @param baseGeopotentialAltitude	geopotential altitude of the bottom of the layer. [m]
 	 * @param topGeopotentialAltitude	geopotential altitude of the top of the layer. [m]
 	 * @param baseTemperature			temperature at the base of the layer. [K]
@@ -39,6 +40,7 @@ class GradientLayer
 	 * @param constants					physical constants of the atmosphere.
 	 */
 	GradientLayer(
+		String modelName ,
 		double baseGeopotentialAltitude ,
 		double topGeopotentialAltitude ,
 		double baseTemperature ,
@@ -47,6 +49,7 @@ class GradientLayer
 		AtmosphericConstants constants
 	) {
 		super(
+			modelName ,
 			baseGeopotentialAltitude ,
 			topGeopotentialAltitude ,
 			baseTemperature ,
