@@ -1,6 +1,7 @@
 package geophysicalModelLibrary.gravity;
 
 
+import geophysicalModelLibrary.GeophysicalModel;
 import numericalLibrary.types.Vector3;
 
 
@@ -9,6 +10,7 @@ import numericalLibrary.types.Vector3;
  * Represents a gravity model.
  */
 public interface GravityModel
+	extends GeophysicalModel
 {
     ////////////////////////////////////////////////////////////////
     /// PUBLIC ABSTRACT METHODS

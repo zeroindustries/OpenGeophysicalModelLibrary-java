@@ -36,4 +36,15 @@ public class NoGravityModel
         return Vector3.zero();
     }
     
+    
+    /**
+     * {@inheritDoc}
+     * 
+     * It is "no_gravity".
+     */
+    public String getModelName()
+    {
+        return "no_gravity";
+    }
+    
 }

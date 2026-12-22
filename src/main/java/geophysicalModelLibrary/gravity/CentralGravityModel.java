@@ -127,4 +127,15 @@ public class CentralGravityModel
     	return this.rOOP.scale( -mu_over_rnorm3 );
     }
     
+    
+    /**
+     * {@inheritDoc}
+     * 
+     * It is "central_gravity".
+     */
+    public String getModelName()
+    {
+        return "central_gravity";
+    }
+    
 }

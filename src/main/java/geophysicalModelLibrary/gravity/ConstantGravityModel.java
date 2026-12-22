@@ -65,6 +65,17 @@ public class ConstantGravityModel
     }
     
     
+    /**
+     * {@inheritDoc}
+     * 
+     * It is "constant_gravity".
+     */
+    public String getModelName()
+    {
+        return "constant_gravity";
+    }
+    
+    
     
     ////////////////////////////////////////////////////////////////
     /// PUBLIC STATIC METHODS
