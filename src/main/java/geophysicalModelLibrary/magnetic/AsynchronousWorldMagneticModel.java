@@ -393,9 +393,9 @@ public final class AsynchronousWorldMagneticModel
 	 *
 	 * @return	model name.
 	 */
-	public String modelName()
+	public String getModelName()
 	{
-		return this.model.modelName();
+		return this.model.getModelName();
 	}
 
 

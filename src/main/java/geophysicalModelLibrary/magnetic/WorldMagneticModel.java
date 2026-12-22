@@ -187,7 +187,7 @@ public class WorldMagneticModel
 	 *
 	 * @return	model name.
 	 */
-	public String modelName()
+	public String getModelName()
 	{
 		return this.modelName;
 	}

@@ -1,14 +1,16 @@
 package geophysicalModelLibrary.magnetic;
 
 
+import geophysicalModelLibrary.GeophysicalModel;
 import numericalLibrary.types.Vector3;
 
 
 
 /**
- * Represents a gravity model.
+ * Represents a magnetic field model.
  */
 public interface MagneticFieldModel
+	extends GeophysicalModel
 {
     ////////////////////////////////////////////////////////////////
     /// PUBLIC ABSTRACT METHODS
