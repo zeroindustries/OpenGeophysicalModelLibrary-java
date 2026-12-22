@@ -50,7 +50,7 @@ public class Egm96Test
 	{
 		assumeTrue( GFC_PATH != null , "EGM96.gfc not found; skipping." );
 		Egm96 model = Egm96.fromFilePathAndMaximumDegree( GFC_PATH , 4 );
-		assertEquals( "EGM96" , model.modelName() );
+		assertEquals( "EGM96" , model.getModelName() );
 		assertEquals( "tide_free" , model.tideSystem() );
 		assertEquals( 3.986004415e14 , model.gravitationalParameter() , 1.0 );
 		assertEquals( 6378136.3 , model.referenceRadius() , 1.0e-16 );

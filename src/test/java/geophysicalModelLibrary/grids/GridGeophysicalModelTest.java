@@ -1,4 +1,4 @@
-package geophysicalModelLibrary.terrain;
+package geophysicalModelLibrary.grids;
 
 
 import static java.lang.Math.toRadians;
@@ -18,13 +18,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 
 /**
- * Implements test methods for {@link GriddedTerrainElevationModel}.
+ * Implements test methods for {@link GridGeophysicalModel}.
  * <p>
  * The interpolation, registration, and no-data behavior are checked against small hand-written ASCII grids, and, when
  * the bundled Copernicus GLO-30 GeoTIFF is present, the GeoTIFF loader is checked end to end against a value verified
  * with GDAL.
  */
-public class GriddedTerrainElevationModelTest
+public class GridGeophysicalModelTest
 {
 	////////////////////////////////////////////////////////////////
 	/// PRIVATE CONSTANTS
@@ -66,11 +66,11 @@ public class GriddedTerrainElevationModelTest
 	@Test
 	void returnsCellValueAtCenters( @TempDir Path directory ) throws IOException
 	{
-		GriddedTerrainElevationModel model = modelFrom( directory , GRID_3X3 );
-		assertEquals( 0.0 , model.elevationAt( toRadians( 0.5 ) , toRadians( 0.5 ) ) , 1.0e-9 );   // south-west cell
-		assertEquals( 22.0 , model.elevationAt( toRadians( 2.5 ) , toRadians( 2.5 ) ) , 1.0e-9 );  // north-east cell
-		assertEquals( 11.0 , model.elevationAt( toRadians( 1.5 ) , toRadians( 1.5 ) ) , 1.0e-9 );  // center cell
-		assertEquals( 20.0 , model.elevationAt( toRadians( 2.5 ) , toRadians( 0.5 ) ) , 1.0e-9 );  // north-west cell
+		GridGeophysicalModel grid = gridFrom( directory , GRID_3X3 );
+		assertEquals( 0.0 , grid.valueAt( toRadians( 0.5 ) , toRadians( 0.5 ) ) , 1.0e-9 );   // south-west cell
+		assertEquals( 22.0 , grid.valueAt( toRadians( 2.5 ) , toRadians( 2.5 ) ) , 1.0e-9 );  // north-east cell
+		assertEquals( 11.0 , grid.valueAt( toRadians( 1.5 ) , toRadians( 1.5 ) ) , 1.0e-9 );  // center cell
+		assertEquals( 20.0 , grid.valueAt( toRadians( 2.5 ) , toRadians( 0.5 ) ) , 1.0e-9 );  // north-west cell
 	}
 
 
@@ -80,13 +80,13 @@ public class GriddedTerrainElevationModelTest
 	@Test
 	void interpolatesBilinearly( @TempDir Path directory ) throws IOException
 	{
-		GriddedTerrainElevationModel model = modelFrom( directory , GRID_3X3 );
+		GridGeophysicalModel grid = gridFrom( directory , GRID_3X3 );
 		// Halfway east between the south-west cell (0) and its east neighbor (1).
-		assertEquals( 0.5 , model.elevationAt( toRadians( 0.5 ) , toRadians( 1.0 ) ) , 1.0e-9 );
+		assertEquals( 0.5 , grid.valueAt( toRadians( 0.5 ) , toRadians( 1.0 ) ) , 1.0e-9 );
 		// Halfway north between the south-west cell (0) and the cell above it (10).
-		assertEquals( 5.0 , model.elevationAt( toRadians( 1.0 ) , toRadians( 0.5 ) ) , 1.0e-9 );
+		assertEquals( 5.0 , grid.valueAt( toRadians( 1.0 ) , toRadians( 0.5 ) ) , 1.0e-9 );
 		// Center of the four south-west cells: mean of 0, 1, 10, 11.
-		assertEquals( 5.5 , model.elevationAt( toRadians( 1.0 ) , toRadians( 1.0 ) ) , 1.0e-9 );
+		assertEquals( 5.5 , grid.valueAt( toRadians( 1.0 ) , toRadians( 1.0 ) ) , 1.0e-9 );
 	}
 
 
@@ -96,12 +96,12 @@ public class GriddedTerrainElevationModelTest
 	@Test
 	void returnsNaNOutsideCoverage( @TempDir Path directory ) throws IOException
 	{
-		GriddedTerrainElevationModel model = modelFrom( directory , GRID_3X3 );
-		assertTrue( Double.isNaN( model.elevationAt( toRadians( 0.5 ) , toRadians( 0.0 ) ) ) , "west of the westernmost cell center" );
-		assertTrue( Double.isNaN( model.elevationAt( toRadians( 3.0 ) , toRadians( 0.5 ) ) ) , "north of the northernmost cell center" );
-		assertTrue( Double.isNaN( model.elevationAt( toRadians( 0.5 ) , toRadians( 2.5001 ) ) ) , "just east of the easternmost cell center" );
+		GridGeophysicalModel grid = gridFrom( directory , GRID_3X3 );
+		assertTrue( Double.isNaN( grid.valueAt( toRadians( 0.5 ) , toRadians( 0.0 ) ) ) , "west of the westernmost cell center" );
+		assertTrue( Double.isNaN( grid.valueAt( toRadians( 3.0 ) , toRadians( 0.5 ) ) ) , "north of the northernmost cell center" );
+		assertTrue( Double.isNaN( grid.valueAt( toRadians( 0.5 ) , toRadians( 2.5001 ) ) ) , "just east of the easternmost cell center" );
 		// The extent edges themselves are valid.
-		assertEquals( 2.0 , model.elevationAt( toRadians( 0.5 ) , toRadians( 2.5 ) ) , 1.0e-9 );
+		assertEquals( 2.0 , grid.valueAt( toRadians( 0.5 ) , toRadians( 2.5 ) ) , 1.0e-9 );
 	}
 
 
@@ -114,7 +114,7 @@ public class GriddedTerrainElevationModelTest
 	void honorsNoDataValue( @TempDir Path directory ) throws IOException
 	{
 		// 3x3 with cell centers at 0.5 / 1.5 / 2.5 and the no-data value at the north-east corner cell.
-		String grid =
+		String gridText =
 				"ncols 3\n" +
 				"nrows 3\n" +
 				"xllcorner 0.0\n" +
@@ -124,10 +124,10 @@ public class GriddedTerrainElevationModelTest
 				"20 21 -9999\n" +
 				"10 11 12\n" +
 				"0 1 2\n";
-		GriddedTerrainElevationModel model = modelFrom( directory , grid );
-		assertTrue( Double.isNaN( model.elevationAt( toRadians( 2.5 ) , toRadians( 2.5 ) ) ) , "the no-data cell center" );
-		assertTrue( Double.isNaN( model.elevationAt( toRadians( 2.0 ) , toRadians( 2.0 ) ) ) , "a stencil touching the no-data cell" );
-		assertEquals( 10.0 , model.elevationAt( toRadians( 1.5 ) , toRadians( 0.5 ) ) , 1.0e-9 , "a cell center whose stencil avoids the void" );
+		GridGeophysicalModel grid = gridFrom( directory , gridText );
+		assertTrue( Double.isNaN( grid.valueAt( toRadians( 2.5 ) , toRadians( 2.5 ) ) ) , "the no-data cell center" );
+		assertTrue( Double.isNaN( grid.valueAt( toRadians( 2.0 ) , toRadians( 2.0 ) ) ) , "a stencil touching the no-data cell" );
+		assertEquals( 10.0 , grid.valueAt( toRadians( 1.5 ) , toRadians( 0.5 ) ) , 1.0e-9 , "a cell center whose stencil avoids the void" );
 	}
 
 
@@ -137,16 +137,27 @@ public class GriddedTerrainElevationModelTest
 	@Test
 	void supportsCenterRegistration( @TempDir Path directory ) throws IOException
 	{
-		String grid =
+		String gridText =
 				"ncols 2\n" +
 				"nrows 1\n" +
 				"xllcenter 10.0\n" +
 				"yllcenter 20.0\n" +
 				"cellsize 2.0\n" +
 				"100 200\n";
-		GriddedTerrainElevationModel model = modelFrom( directory , grid );
-		assertEquals( 100.0 , model.elevationAt( toRadians( 20.0 ) , toRadians( 10.0 ) ) , 1.0e-9 );
-		assertEquals( 150.0 , model.elevationAt( toRadians( 20.0 ) , toRadians( 11.0 ) ) , 1.0e-9 );
+		GridGeophysicalModel grid = gridFrom( directory , gridText );
+		assertEquals( 100.0 , grid.valueAt( toRadians( 20.0 ) , toRadians( 10.0 ) ) , 1.0e-9 );
+		assertEquals( 150.0 , grid.valueAt( toRadians( 20.0 ) , toRadians( 11.0 ) ) , 1.0e-9 );
+	}
+
+
+	/**
+	 * Tests that a grid loaded from a file is named after the file, without its directory and its extension.
+	 */
+	@Test
+	void isNamedAfterItsFile( @TempDir Path directory ) throws IOException
+	{
+		GridGeophysicalModel grid = gridFrom( directory , GRID_3X3 );
+		assertEquals( "grid" , grid.getModelName() );
 	}
 
 
@@ -159,9 +170,9 @@ public class GriddedTerrainElevationModelTest
 	void loadsGeoTiffAndMatchesGdal() throws IOException
 	{
 		Assumptions.assumeTrue( Files.exists( Paths.get( GEOTIFF_PATH ) ) , "GeoTIFF not present; skipping." );
-		GriddedTerrainElevationModel model = GriddedTerrainElevationModel.fromTiffFilePath( GEOTIFF_PATH );
-		assertTrue( model.columnCount() > 0 && model.rowCount() > 0 , "empty GeoTIFF grid" );
-		double elevation = model.elevationAt(
+		GridGeophysicalModel grid = GridGeophysicalModel.fromTiffFilePath( GEOTIFF_PATH );
+		assertTrue( grid.columnCount() > 0 && grid.rowCount() > 0 , "empty GeoTIFF grid" );
+		double elevation = grid.valueAt(
 				toRadians( GEOTIFF_CHECK_LATITUDE_DEG ) , toRadians( GEOTIFF_CHECK_LONGITUDE_DEG ) );
 		assertEquals( GEOTIFF_CHECK_ELEVATION , elevation , 0.5 ,
 				"GeoTIFF elevation at the GDAL-checked point (off by a cell => registration/decode error)" );
@@ -174,18 +185,18 @@ public class GriddedTerrainElevationModelTest
 	////////////////////////////////////////////////////////////////
 
 	/**
-	 * Writes the given ESRI ASCII Grid text to a temporary file and loads a model from it.
+	 * Writes the given ESRI ASCII Grid text to a temporary file and loads a grid from it.
 	 *
 	 * @param directory	temporary directory to write into.
 	 * @param gridText	ESRI ASCII Grid content.
-	 * @return	model loaded from the written file.
+	 * @return	grid loaded from the written file.
 	 * @throws IOException	if the file cannot be written or parsed.
 	 */
-	private static GriddedTerrainElevationModel modelFrom( Path directory , String gridText ) throws IOException
+	private static GridGeophysicalModel gridFrom( Path directory , String gridText ) throws IOException
 	{
 		Path file = directory.resolve( "grid.asc" );
 		Files.write( file , gridText.getBytes( StandardCharsets.UTF_8 ) );
-		return GriddedTerrainElevationModel.fromAscFilePath( file.toString() );
+		return GridGeophysicalModel.fromAscFilePath( file.toString() );
 	}
 
 }

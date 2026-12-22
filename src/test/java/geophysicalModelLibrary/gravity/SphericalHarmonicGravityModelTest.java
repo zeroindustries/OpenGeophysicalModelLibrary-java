@@ -13,6 +13,8 @@ import java.nio.file.Paths;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinates;
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinatesConverter;
 import numericalLibrary.types.Vector3;
 
 
@@ -153,6 +155,32 @@ public class SphericalHarmonicGravityModelTest
 		model.setPosition( positionFromGeocentric( -40.0 , 100.0 , a ) );
 		Vector3 third = model.getGravityVector();
 		assertSame( first , third );
+	}
+
+
+	/**
+	 * Tests that {@link SphericalHarmonicGravityModel#undulationAt(double, double)} is the height anomaly at the point of the ellipsoid
+	 * of the reference system ( h = 0 ) at the given latitude and longitude, whatever position was set before.
+	 * <p>
+	 * The point is in southern Spain, where the geoid is about 50 m above the ellipsoid.
+	 * Swapping latitude and longitude would land in East Africa, where it is below it.
+	 */
+	@Test
+	void undulationAtIsTheHeightAnomalyOnTheEllipsoid()
+	{
+		double latitude = Math.toRadians( 37.8 );
+		double longitude = Math.toRadians( -3.8 );
+		GeodeticCoordinates coordinates = new GeodeticCoordinates();
+		coordinates.setLatitude( latitude );
+		coordinates.setLongitude( longitude );
+		model.setPosition( new GeodeticCoordinatesConverter( model.getReferenceSystem() ).toCartesian( coordinates ) );
+		double expectedUndulation = model.getHeightAnomaly();  // [m]
+
+		model.setPosition( positionFromGeocentric( 10.0 , 20.0 , model.referenceRadius() ) );
+		double undulation = model.undulationAt( latitude , longitude );  // [m]
+
+		assertEquals( expectedUndulation , undulation , 0.0 );
+		assertTrue(  40.0 < undulation  &&  undulation < 60.0  , "Unexpected undulation " + undulation );
 	}
 
 

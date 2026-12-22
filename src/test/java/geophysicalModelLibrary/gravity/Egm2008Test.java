@@ -51,7 +51,7 @@ public class Egm2008Test
 	{
 		assumeTrue( GFC_PATH != null , "EGM2008.gfc not found; skipping." );
 		Egm2008 model = Egm2008.fromFilePathAndMaximumDegree( GFC_PATH , 4 );
-		assertEquals( "EGM2008" , model.modelName() );
+		assertEquals( "EGM2008" , model.getModelName() );
 		assertEquals( "tide_free" , model.tideSystem() );
 		assertEquals( 3.986004415e14 , model.gravitationalParameter() , 1.0 );
 		assertEquals( 6378136.3 , model.referenceRadius() , 1.0e-16 );

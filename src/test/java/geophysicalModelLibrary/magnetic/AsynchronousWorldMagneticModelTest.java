@@ -711,7 +711,7 @@ public class AsynchronousWorldMagneticModelTest
 		AsynchronousWorldMagneticModel cache = new AsynchronousWorldMagneticModel( model );
 
 		assertEquals( model.epoch() , cache.epoch() , 0.0 , "Epoch." );
-		assertEquals( model.modelName() , cache.modelName() , "Model name." );
+		assertEquals( model.getModelName() , cache.getModelName() , "Model name." );
 		assertEquals( model.releaseDate() , cache.releaseDate() , "Release date." );
 		assertEquals( model.maximumDegree() , cache.maximumDegree() , "Maximum degree." );
 		assertEquals( model.decimalYear() , cache.decimalYear() , 0.0 , "Decimal year." );

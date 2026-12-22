@@ -24,6 +24,8 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinates;
+import geophysicalModelLibrary.referenceSystems.GeodeticCoordinatesConverter;
 import numericalLibrary.types.Vector3;
 
 
@@ -115,7 +117,6 @@ public class AsynchronousSphericalHarmonicGravityModelTest
 		assertThrows( IllegalStateException.class , () -> cache.getGravityVector() , "Gravity vector." );
 		assertThrows( IllegalStateException.class , () -> cache.getGravitationalPotential() , "Potential." );
 		assertThrows( IllegalStateException.class , () -> cache.getHeightAnomaly() , "Height anomaly." );
-		assertThrows( IllegalStateException.class , () -> cache.getGeoidUndulation() , "Geoid undulation." );
 		cache.stop();
 	}
 
@@ -307,7 +308,6 @@ public class AsynchronousSphericalHarmonicGravityModelTest
 
 		assertEquals( expectedPotential( far ) , cache.getGravitationalPotential() , 0.0 , "Potential." );
 		assertEquals( expectedHeightAnomaly( far ) , cache.getHeightAnomaly() , 0.0 , "Height anomaly." );
-		assertEquals( expectedGeoidUndulation( far ) , cache.getGeoidUndulation() , 0.0 , "Geoid undulation." );
 		assertEquals( expectedGravityVector( far ).x() , cache.getGravityVector().x() , 0.0 , "Gravity vector." );
 		cache.stop();
 	}
@@ -755,9 +755,34 @@ public class AsynchronousSphericalHarmonicGravityModelTest
 		assertEquals( model.gravitationalParameter() , cache.gravitationalParameter() , 0.0 , "GM." );
 		assertEquals( model.referenceRadius() , cache.referenceRadius() , 0.0 , "Reference radius." );
 		assertEquals( model.maximumDegree() , cache.maximumDegree() , "Maximum degree." );
-		assertEquals( model.modelName() , cache.modelName() , "Model name." );
+		assertEquals( model.getModelName() , cache.getModelName() , "Model name." );
 		assertEquals( model.tideSystem() , cache.tideSystem() , "Tide system." );
-		assertSame( model.referenceSystem() , cache.referenceSystem() , "Reference system." );
+		assertSame( model.getReferenceSystem() , cache.getReferenceSystem() , "Reference system." );
+	}
+
+
+	/**
+	 * Tests that {@link AsynchronousSphericalHarmonicGravityModel#undulationAt(double, double)} evaluates the point of the ellipsoid
+	 * ( h = 0 ) at the given latitude and longitude, and answers with its height anomaly.
+	 */
+	@Test
+	void undulationAtEvaluatesThePointOfTheEllipsoid() throws IOException
+	{
+		ControllableModel model = new ControllableModel();
+		AsynchronousSphericalHarmonicGravityModel cache = build( model );
+		try {
+			double latitude = 0.66;  // [rad]
+			double longitude = -0.066;  // [rad]
+			GeodeticCoordinates coordinates = new GeodeticCoordinates();
+			coordinates.setLatitude( latitude );
+			coordinates.setLongitude( longitude );
+			Vector3 ellipsoidPoint = new GeodeticCoordinatesConverter( model.getReferenceSystem() ).toCartesian( coordinates );
+			assertEquals( expectedHeightAnomaly( ellipsoidPoint ) , cache.undulationAt( latitude , longitude ) , 0.0 ,
+					"The undulation must be the height anomaly of the point of the ellipsoid." );
+			assertEquals( 1 , model.callCount.get() , "The point must be evaluated once." );
+		} finally {
+			cache.stop();
+		}
 	}
 
 
@@ -920,18 +945,6 @@ public class AsynchronousSphericalHarmonicGravityModelTest
 
 
 	/**
-	 * Returns the geoid undulation the {@link ControllableModel} produces at a position.
-	 *
-	 * @param position	evaluation point. [m]
-	 * @return	expected geoid undulation. [m]
-	 */
-	private static double expectedGeoidUndulation( Vector3 position )
-	{
-		return 2.0e-3 * position.x();
-	}
-
-
-	/**
 	 * Returns a stream over {@link #SYNTHETIC_GFC}.
 	 *
 	 * @return	stream over the synthetic {@code .gfc} content.
@@ -980,7 +993,7 @@ public class AsynchronousSphericalHarmonicGravityModelTest
 		/**
 		 * Quantities of the last evaluation.
 		 */
-		private volatile double potential = 0.0 , heightAnomaly = 0.0 , geoidUndulation = 0.0;
+		private volatile double potential = 0.0 , heightAnomaly = 0.0;
 
 
 		/**
@@ -1024,7 +1037,6 @@ public class AsynchronousSphericalHarmonicGravityModelTest
 			this.reusedGravityVector.setZ( gravityVector.z() );
 			this.potential = expectedPotential( position );
 			this.heightAnomaly = expectedHeightAnomaly( position );
-			this.geoidUndulation = expectedGeoidUndulation( position );
 		}
 
 
@@ -1055,16 +1067,6 @@ public class AsynchronousSphericalHarmonicGravityModelTest
 		public double getHeightAnomaly()
 		{
 			return this.heightAnomaly;
-		}
-
-
-		/**
-		 * {@inheritDoc}
-		 */
-		@Override
-		public double getGeoidUndulation()
-		{
-			return this.geoidUndulation;
 		}
 	}
 
