@@ -1,4 +1,4 @@
-package geophysicalModelLibrary.terrain;
+package geophysicalModelLibrary.grids;
 
 
 import java.awt.image.Raster;
@@ -17,12 +17,20 @@ import javax.imageio.plugins.tiff.TIFFDirectory;
 import javax.imageio.plugins.tiff.TIFFField;
 import javax.imageio.stream.ImageInputStream;
 
+import geophysicalModelLibrary.GeophysicalModel;
+
 
 
 /**
- * A {@link TerrainElevationModel} backed by a single regular grid of elevation samples loaded from a raster file.
+ * Regular grid of samples over geographic latitude and longitude, loaded from a raster file,
+ * and queried by bilinear interpolation.
  * <p>
- * Two file formats are supported, both describing the same thing — a rectangular grid of terrain elevations at a
+ * It is what grid-based models share, such as a terrain elevation model or a geoid model:
+ * the grid only stores and interpolates numbers, and the model that holds it gives them their meaning and unit.
+ * Its model name is the name of the file it was loaded from, without the directory and the extension
+ * (for example "egm2008_2_5min"), or the name given when it is loaded from a stream.
+ * <p>
+ * Two file formats are supported, both describing the same thing — a rectangular grid of values at a
  * constant cell spacing — and both reduced to the same internal representation:
  * <ul>
  * <li> <b>ESRI ASCII Grid</b> ({@code .asc}, a.k.a. Arc/Info ASCII Grid), loaded with {@link #fromAscFilePath}: a
@@ -38,16 +46,14 @@ import javax.imageio.stream.ImageInputStream;
  * cell-center extent, or whose interpolation stencil touches a no-data cell, return {@link Double#NaN}.
  * <p>
  * Coordinates are geographic longitude (x) and latitude (y) on WGS84. Files store the grid geometry in degrees, but
- * this class's public geographic API (the {@link #elevationAt} query and the {@link #latitudeOfRow} /
+ * this class's public geographic API (the {@link #valueAt} query and the {@link #latitudeOfRow} /
  * {@link #longitudeOfColumn} / {@link #cellSizeRadians} accessors) is in radians; the geometry is converted to radians
  * on load. Only square cells (equal latitude and longitude spacing) are supported.
- * <p>
- * As distributed by <a href="https://opentopography.org">OpenTopography</a> for the Copernicus GLO-30 (COP30) dataset,
- * the values are a Digital Surface Model (they include vegetation and buildings, not bare earth), referenced to the
- * EGM2008 geoid (orthometric height above mean sea level).
+ * The grid does not wrap around at the antimeridian: a global grid answers {@link Double#NaN} between its
+ * easternmost and westernmost cell centers.
  */
-public class GriddedTerrainElevationModel
-	implements TerrainElevationModel
+public class GridGeophysicalModel
+	implements GeophysicalModel
 {
 	////////////////////////////////////////////////////////////////
 	/// PRIVATE CONSTANTS
@@ -70,6 +76,11 @@ public class GriddedTerrainElevationModel
 	////////////////////////////////////////////////////////////////
 
 	/**
+	 * Name of the grid, as returned by {@link #getModelName()}.
+	 */
+	private final String modelName;
+
+	/**
 	 * Number of columns (west-east) and rows (north-south) of the grid.
 	 */
 	private final int columnCount;
@@ -87,9 +98,9 @@ public class GriddedTerrainElevationModel
 	private final double northCenterLatitude;
 
 	/**
-	 * Elevation values in row-major order, north row first; no-data cells are stored as {@link Float#NaN}. [m]
+	 * Values in row-major order, north row first, in the unit of the file; no-data cells are stored as {@link Float#NaN}.
 	 */
-	private final float[] elevations;
+	private final float[] values;
 
 
 
@@ -98,64 +109,66 @@ public class GriddedTerrainElevationModel
 	////////////////////////////////////////////////////////////////
 
 	/**
-	 * Creates a model from an ESRI ASCII Grid ({@code .asc}) file.
+	 * Creates a grid from an ESRI ASCII Grid ({@code .asc}) file.
 	 *
 	 * @param filePath	path to the {@code .asc} file.
-	 * @return	model loaded from the file.
+	 * @return	grid loaded from the file, named after it.
 	 * @throws IOException	if the file cannot be found, read, or parsed.
 	 */
-	public static GriddedTerrainElevationModel fromAscFilePath( String filePath ) throws IOException
+	public static GridGeophysicalModel fromAscFilePath( String filePath ) throws IOException
 	{
-		return GriddedTerrainElevationModel.fromAscInputStream( new FileInputStream( filePath ) );
+		return GridGeophysicalModel.fromAscInputStream( new FileInputStream( filePath ) , modelNameOf( filePath ) );
 	}
 
 
 	/**
-	 * Creates a model from an ESRI ASCII Grid stream. The stream is read fully and closed.
+	 * Creates a grid from an ESRI ASCII Grid stream. The stream is read fully and closed.
 	 *
 	 * @param gridStream	stream that provides the ESRI ASCII Grid contents.
-	 * @return	model loaded from the stream.
+	 * @param modelName	name of the grid, as {@link #getModelName()} returns it.
+	 * @return	grid loaded from the stream.
 	 * @throws IOException	if the stream cannot be read or parsed.
 	 */
-	public static GriddedTerrainElevationModel fromAscInputStream( InputStream gridStream ) throws IOException
+	public static GridGeophysicalModel fromAscInputStream( InputStream gridStream , String modelName ) throws IOException
 	{
 		try( BufferedReader reader = new BufferedReader( new InputStreamReader( gridStream , StandardCharsets.UTF_8 ) ) ) {
-			return readAsciiGrid( reader );
+			return readAsciiGrid( reader , modelName );
 		}
 	}
 
 
 	/**
-	 * Creates a model from a GeoTIFF ({@code .tif}) file.
+	 * Creates a grid from a GeoTIFF ({@code .tif}) file.
 	 *
 	 * @param filePath	path to the {@code .tif} file.
-	 * @return	model loaded from the file.
+	 * @return	grid loaded from the file, named after it.
 	 * @throws IOException	if the file cannot be found, read, or parsed.
 	 */
-	public static GriddedTerrainElevationModel fromTiffFilePath( String filePath ) throws IOException
+	public static GridGeophysicalModel fromTiffFilePath( String filePath ) throws IOException
 	{
 		ImageInputStream input = ImageIO.createImageInputStream( new File( filePath ) );
 		if( input == null ) {
 			throw new IOException( "Could not open a GeoTIFF image stream for " + filePath );
 		}
-		return readGeoTiff( input );
+		return readGeoTiff( input , modelNameOf( filePath ) );
 	}
 
 
 	/**
-	 * Creates a model from a GeoTIFF stream. The stream is read fully and closed.
+	 * Creates a grid from a GeoTIFF stream. The stream is read fully and closed.
 	 *
 	 * @param tiffStream	stream that provides the GeoTIFF contents.
-	 * @return	model loaded from the stream.
+	 * @param modelName	name of the grid, as {@link #getModelName()} returns it.
+	 * @return	grid loaded from the stream.
 	 * @throws IOException	if the stream cannot be read or parsed.
 	 */
-	public static GriddedTerrainElevationModel fromTiffInputStream( InputStream tiffStream ) throws IOException
+	public static GridGeophysicalModel fromTiffInputStream( InputStream tiffStream , String modelName ) throws IOException
 	{
 		ImageInputStream input = ImageIO.createImageInputStream( tiffStream );
 		if( input == null ) {
 			throw new IOException( "Could not open a GeoTIFF image stream." );
 		}
-		return readGeoTiff( input );
+		return readGeoTiff( input , modelName );
 	}
 
 
@@ -167,9 +180,24 @@ public class GriddedTerrainElevationModel
 	/**
 	 * {@inheritDoc}
 	 * <p>
-	 * The elevation is bilinearly interpolated among the four cell centers surrounding the position.
+	 * It is the name of the file the grid was loaded from, or the name given with the stream.
 	 */
-	public double elevationAt( double latitudeRadians , double longitudeRadians )
+	public String getModelName()
+	{
+		return this.modelName;
+	}
+
+
+	/**
+	 * Returns the value at a geographic position, bilinearly interpolated among the four cell centers surrounding it,
+	 * or {@link Double#NaN} where the grid has no data
+	 * (the position is outside the cell-center extent, or one of the four cells has no data).
+	 *
+	 * @param latitudeRadians	geodetic latitude. [rad]
+	 * @param longitudeRadians	longitude. [rad]
+	 * @return	interpolated value in the unit of the file, or {@code NaN} if unavailable.
+	 */
+	public double valueAt( double latitudeRadians , double longitudeRadians )
 	{
 		// Fractional column (west to east) and row (north to south) in cell-center coordinates.
 		double fractionalColumn = ( longitudeRadians - this.westCenterLongitude ) / this.cellSize;
@@ -188,10 +216,10 @@ public class GriddedTerrainElevationModel
 
 		int indexRow0 = row0 * this.columnCount;
 		int indexRow1 = row1 * this.columnCount;
-		float topLeft = this.elevations[ indexRow0 + column0 ];
-		float topRight = this.elevations[ indexRow0 + column1 ];
-		float bottomLeft = this.elevations[ indexRow1 + column0 ];
-		float bottomRight = this.elevations[ indexRow1 + column1 ];
+		float topLeft = this.values[ indexRow0 + column0 ];
+		float topRight = this.values[ indexRow0 + column1 ];
+		float bottomLeft = this.values[ indexRow1 + column0 ];
+		float bottomRight = this.values[ indexRow1 + column1 ];
 		if(  Float.isNaN( topLeft )  ||  Float.isNaN( topRight )  ||  Float.isNaN( bottomLeft )  ||  Float.isNaN( bottomRight )  ) {
 			return Double.NaN;
 		}
@@ -260,15 +288,15 @@ public class GriddedTerrainElevationModel
 
 
 	/**
-	 * Returns the stored elevation of a grid cell, without interpolation, or {@link Double#NaN} for a no-data cell.
+	 * Returns the stored value of a grid cell, without interpolation, or {@link Double#NaN} for a no-data cell.
 	 *
 	 * @param row		row index, in {@code [0, rowCount - 1]} (0 is the northernmost).
 	 * @param column	column index, in {@code [0, columnCount - 1]} (0 is the westernmost).
-	 * @return	cell elevation, or {@code NaN} if the cell has no data. [m]
+	 * @return	cell value in the unit of the file, or {@code NaN} if the cell has no data.
 	 */
-	public double elevation( int row , int column )
+	public double value( int row , int column )
 	{
-		return this.elevations[ row * this.columnCount + column ];
+		return this.values[ row * this.columnCount + column ];
 	}
 
 
@@ -278,24 +306,45 @@ public class GriddedTerrainElevationModel
 	////////////////////////////////////////////////////////////////
 
 	/**
-	 * Constructs a model from an already-parsed grid. All angular arguments are in radians.
+	 * Constructs a grid from already-parsed values. All angular arguments are in radians.
 	 *
+	 * @param modelName					name of the grid.
 	 * @param columnCount				number of columns (west-east).
 	 * @param rowCount					number of rows (north-south).
 	 * @param cellSizeRadians			cell spacing. [rad]
 	 * @param westCenterLongitudeRadians	longitude of the westernmost column's cell centers. [rad]
 	 * @param northCenterLatitudeRadians	latitude of the northernmost row's cell centers. [rad]
-	 * @param elevations				elevations, row-major, north row first (no-data as {@link Float#NaN}). [m]
+	 * @param values				values, row-major, north row first (no-data as {@link Float#NaN}), in the unit of the file.
 	 */
-	private GriddedTerrainElevationModel( int columnCount , int rowCount , double cellSizeRadians ,
-			double westCenterLongitudeRadians , double northCenterLatitudeRadians , float[] elevations )
+	private GridGeophysicalModel( String modelName , int columnCount , int rowCount , double cellSizeRadians ,
+			double westCenterLongitudeRadians , double northCenterLatitudeRadians , float[] values )
 	{
+		this.modelName = modelName;
 		this.columnCount = columnCount;
 		this.rowCount = rowCount;
 		this.cellSize = cellSizeRadians;
 		this.westCenterLongitude = westCenterLongitudeRadians;
 		this.northCenterLatitude = northCenterLatitudeRadians;
-		this.elevations = elevations;
+		this.values = values;
+	}
+
+
+
+	////////////////////////////////////////////////////////////////
+	/// PRIVATE STATIC METHODS
+	////////////////////////////////////////////////////////////////
+
+	/**
+	 * Returns the name of a file without its directory and its extension, which names the grid loaded from it.
+	 *
+	 * @param filePath	path to the file.
+	 * @return	name of the file without its directory and its extension.
+	 */
+	private static String modelNameOf( String filePath )
+	{
+		String fileName = new File( filePath ).getName();
+		int extensionStart = fileName.lastIndexOf( '.' );
+		return ( extensionStart > 0 ) ? fileName.substring( 0 , extensionStart ) : fileName;
 	}
 
 
@@ -305,13 +354,14 @@ public class GriddedTerrainElevationModel
 	////////////////////////////////////////////////////////////////
 
 	/**
-	 * Parses an ESRI ASCII Grid from a reader into a model.
+	 * Parses an ESRI ASCII Grid from a reader into a grid.
 	 *
-	 * @param reader	reader positioned at the start of the ESRI ASCII Grid.
-	 * @return	parsed model.
+	 * @param reader		reader positioned at the start of the ESRI ASCII Grid.
+	 * @param modelName	name of the grid.
+	 * @return	parsed grid.
 	 * @throws IOException	if the content cannot be read or parsed.
 	 */
-	private static GriddedTerrainElevationModel readAsciiGrid( BufferedReader reader ) throws IOException
+	private static GridGeophysicalModel readAsciiGrid( BufferedReader reader , String modelName ) throws IOException
 	{
 		int columns = -1;
 		int rows = -1;
@@ -359,14 +409,14 @@ public class GriddedTerrainElevationModel
 			throw new IOException( "Incomplete ESRI ASCII Grid header (need ncols, nrows, cellsize, and a lower-left anchor)." );
 		}
 
-		float[] elevations = readAsciiElevations( reader , firstDataLine , columns * rows , noDataValue , hasNoDataValue );
+		float[] values = readAsciiValues( reader , firstDataLine , columns * rows , noDataValue , hasNoDataValue );
 
 		// Reduce the lower-left anchor to cell centers, then locate the west column and the north row.
 		double southWestCenterLongitude = anchorLongitudeIsCorner ? anchorLongitude + 0.5 * cellSizeDegrees : anchorLongitude;
 		double southWestCenterLatitude = anchorLatitudeIsCorner ? anchorLatitude + 0.5 * cellSizeDegrees : anchorLatitude;
 		double northCenterLatitudeDegrees = southWestCenterLatitude + ( rows - 1 ) * cellSizeDegrees;
-		return new GriddedTerrainElevationModel( columns , rows , Math.toRadians( cellSizeDegrees ) ,
-				Math.toRadians( southWestCenterLongitude ) , Math.toRadians( northCenterLatitudeDegrees ) , elevations );
+		return new GridGeophysicalModel( modelName , columns , rows , Math.toRadians( cellSizeDegrees ) ,
+				Math.toRadians( southWestCenterLongitude ) , Math.toRadians( northCenterLatitudeDegrees ) , values );
 	}
 
 
@@ -379,10 +429,10 @@ public class GriddedTerrainElevationModel
 	 * @param expectedCount		number of values expected ({@code ncols * nrows}).
 	 * @param noDataValue		value that marks a missing cell.
 	 * @param hasNoDataValue	whether a no-data value was declared in the header.
-	 * @return	parsed elevation values, row-major, north row first. [m]
+	 * @return	parsed values, row-major, north row first, in the unit of the file.
 	 * @throws IOException	if the number of values does not match, or a value cannot be parsed.
 	 */
-	private static float[] readAsciiElevations( BufferedReader reader , String firstDataLine , int expectedCount ,
+	private static float[] readAsciiValues( BufferedReader reader , String firstDataLine , int expectedCount ,
 			double noDataValue , boolean hasNoDataValue ) throws IOException
 	{
 		float[] values = new float[ expectedCount ];
@@ -414,14 +464,15 @@ public class GriddedTerrainElevationModel
 	////////////////////////////////////////////////////////////////
 
 	/**
-	 * Parses a GeoTIFF from an image input stream into a model, using the JDK's ImageIO TIFF reader. The stream is
+	 * Parses a GeoTIFF from an image input stream into a grid, using the JDK's ImageIO TIFF reader. The stream is
 	 * read fully and closed.
 	 *
-	 * @param input	image input stream over the GeoTIFF.
-	 * @return	parsed model.
+	 * @param input		image input stream over the GeoTIFF.
+	 * @param modelName	name of the grid.
+	 * @return	parsed grid.
 	 * @throws IOException	if the content cannot be read or parsed.
 	 */
-	private static GriddedTerrainElevationModel readGeoTiff( ImageInputStream input ) throws IOException
+	private static GridGeophysicalModel readGeoTiff( ImageInputStream input , String modelName ) throws IOException
 	{
 		Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName( "TIFF" );
 		if( !readers.hasNext() ) {
@@ -475,18 +526,18 @@ public class GriddedTerrainElevationModel
 
 			// The JDK TIFF reader does not support readRaster for these images, but read(0) preserves the float samples.
 			Raster raster = reader.read( 0 ).getRaster();
-			float[] elevations = new float[ width * height ];
+			float[] values = new float[ width * height ];
 			for( int row = 0; row < height; row++ ) {
 				int rowBase = row * width;
 				for( int column = 0; column < width; column++ ) {
 					double value = raster.getSampleDouble( column , row , 0 );
 					boolean missing = Double.isNaN( value )  ||  ( hasNoDataValue  &&  value == noDataValue );
-					elevations[ rowBase + column ] = missing ? Float.NaN : (float) value;
+					values[ rowBase + column ] = missing ? Float.NaN : (float) value;
 				}
 			}
 
-			return new GriddedTerrainElevationModel( width , height , Math.toRadians( pixelWidthDegrees ) ,
-					Math.toRadians( nwCenterLongitudeDegrees ) , Math.toRadians( nwCenterLatitudeDegrees ) , elevations );
+			return new GridGeophysicalModel( modelName , width , height , Math.toRadians( pixelWidthDegrees ) ,
+					Math.toRadians( nwCenterLongitudeDegrees ) , Math.toRadians( nwCenterLatitudeDegrees ) , values );
 		} finally {
 			reader.dispose();
 			input.close();
