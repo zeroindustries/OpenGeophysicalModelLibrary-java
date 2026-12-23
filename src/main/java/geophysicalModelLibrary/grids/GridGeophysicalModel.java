@@ -49,8 +49,11 @@ import geophysicalModelLibrary.GeophysicalModel;
  * this class's public geographic API (the {@link #valueAt} query and the {@link #latitudeOfRow} /
  * {@link #longitudeOfColumn} / {@link #cellSizeRadians} accessors) is in radians; the geometry is converted to radians
  * on load. Only square cells (equal latitude and longitude spacing) are supported.
- * The grid does not wrap around at the antimeridian: a global grid answers {@link Double#NaN} between its
- * easternmost and westernmost cell centers.
+ * A grid whose columns span the whole circle of longitude wraps around at the antimeridian: a position between its
+ * easternmost and westernmost cell centers is interpolated between those two columns. Such a grid covers one turn of
+ * longitude east of its westernmost cell center, so every longitude in [-180°, 180°] when that center is at -180°, as
+ * in the EGM2008 and EGM96 grids. Any other grid answers {@link Double#NaN} west of its westernmost and east of its
+ * easternmost cell centers.
  */
 public class GridGeophysicalModel
 	implements GeophysicalModel
@@ -96,6 +99,13 @@ public class GridGeophysicalModel
 	 */
 	private final double westCenterLongitude;
 	private final double northCenterLatitude;
+
+	/**
+	 * Furthest fractional column, counted from the westernmost one, that a query may reach: {@link #columnCount} for a
+	 * grid that wraps around in longitude, whose column after the last is the first again, and {@code columnCount - 1}
+	 * otherwise.
+	 */
+	private final int lastReachableColumn;
 
 	/**
 	 * Values in row-major order, north row first, in the unit of the file; no-data cells are stored as {@link Float#NaN}.
@@ -202,16 +212,19 @@ public class GridGeophysicalModel
 		// Fractional column (west to east) and row (north to south) in cell-center coordinates.
 		double fractionalColumn = ( longitudeRadians - this.westCenterLongitude ) / this.cellSize;
 		double fractionalRow = ( this.northCenterLatitude - latitudeRadians ) / this.cellSize;
-		if(  fractionalColumn < 0.0  ||  this.columnCount - 1 < fractionalColumn
+		if(  fractionalColumn < 0.0  ||  this.lastReachableColumn < fractionalColumn
 			||  fractionalRow < 0.0  ||  this.rowCount - 1 < fractionalRow  ) {
 			return Double.NaN;
 		}
 
-		int column0 = (int) Math.floor( fractionalColumn );
+		int columnStep0 = (int) Math.floor( fractionalColumn );
 		int row0 = (int) Math.floor( fractionalRow );
-		int column1 = Math.min( column0 + 1 , this.columnCount - 1 );
+		// Clamp, then wrap. A grid that wraps in longitude reaches column columnCount, which the modulo turns into its
+		// first column. Any other grid clamps its stencil at its last column, below columnCount, so the modulo leaves it.
+		int column0 = columnStep0 % this.columnCount;
+		int column1 = Math.min( columnStep0 + 1 , this.lastReachableColumn ) % this.columnCount;
 		int row1 = Math.min( row0 + 1 , this.rowCount - 1 );
-		double weightColumn = fractionalColumn - column0;
+		double weightColumn = fractionalColumn - columnStep0;
 		double weightRow = fractionalRow - row0;
 
 		int indexRow0 = row0 * this.columnCount;
@@ -325,6 +338,9 @@ public class GridGeophysicalModel
 		this.cellSize = cellSizeRadians;
 		this.westCenterLongitude = westCenterLongitudeRadians;
 		this.northCenterLatitude = northCenterLatitudeRadians;
+		// A whole number of columns spans the circle within half a cell only when it spans it exactly.
+		boolean isWrappedInLongitude = Math.abs( columnCount * cellSizeRadians - 2.0 * Math.PI ) < 0.5 * cellSizeRadians;
+		this.lastReachableColumn = isWrappedInLongitude ? columnCount : columnCount - 1;
 		this.values = values;
 	}
 

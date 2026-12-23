@@ -106,6 +106,34 @@ public class GridGeophysicalModelTest
 
 
 	/**
+	 * Tests that a grid whose columns span the whole circle of longitude interpolates across the antimeridian, between its
+	 * easternmost and westernmost columns, and covers one turn of longitude east of its westernmost cell center.
+	 */
+	@Test
+	void wrapsAroundTheAntimeridianWhenGlobal( @TempDir Path directory ) throws IOException
+	{
+		// Cell centers at longitudes -180 / -90 / 0 / 90 and latitudes -90 / 0 / 90; each column holds one value.
+		String gridText =
+				"ncols 4\n" +
+				"nrows 3\n" +
+				"xllcenter -180.0\n" +
+				"yllcenter -90.0\n" +
+				"cellsize 90.0\n" +
+				"0 10 20 30\n" +
+				"0 10 20 30\n" +
+				"0 10 20 30\n";
+		GridGeophysicalModel grid = gridFrom( directory , gridText );
+		assertEquals( 25.0 , grid.valueAt( 0.0 , toRadians( 45.0 ) ) , 1.0e-9 , "between two inner columns" );
+		assertEquals( 15.0 , grid.valueAt( 0.0 , toRadians( 135.0 ) ) , 1.0e-9 , "between the easternmost and westernmost columns" );
+		assertEquals( 0.0 , grid.valueAt( 0.0 , toRadians( 180.0 ) ) , 1.0e-9 , "at 180°, the westernmost column" );
+		assertEquals( 0.0 , grid.valueAt( 0.0 , toRadians( -180.0 ) ) , 1.0e-9 , "at -180°, the westernmost column" );
+		assertTrue( Double.isNaN( grid.valueAt( 0.0 , toRadians( 225.0 ) ) ) , "beyond one turn east of the westernmost cell center" );
+		assertEquals( 4 , grid.columnCount() , "the columns of the file, without the repeated one" );
+		assertTrue( Double.isNaN( grid.valueAt( toRadians( 90.1 ) , 0.0 ) ) , "north of the northernmost cell center" );
+	}
+
+
+	/**
 	 * Tests that a no-data cell yields NaN at its center and wherever its interpolation stencil is touched, while a cell
 	 * whose whole stencil is valid returns its value. (Under the conservative no-data rule, any cell bordering the void
 	 * is NaN, so the valid probe is placed away from the no-data corner.)
